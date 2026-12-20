@@ -1,0 +1,39 @@
+name: Testy
+
+on:
+  pull_request: {}
+  push:
+    branches-ignore: [main]
+  workflow_dispatch: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/raw
+            data/players
+          key: dane-${{ github.run_id }}
+          restore-keys: dane-
+      - name: Zbudowanie strony na prawdziwych danych
+        run: |
+          mkdir -p _site && cp -r app/. _site/
+          python -m mecze.export --out _site/data --ledger /tmp/ledger.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Samotest strony (komputer + iPhone)
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node tests/smoke.cjs _site

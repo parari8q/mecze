@@ -1,0 +1,6 @@
+{
+  "name": "mecze-app",
+  "private": true,
+  "scripts": { "test": "node tests/smoke.cjs _site" },
+  "devDependencies": { "playwright": "^1.49.0" }
+}
