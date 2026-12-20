@@ -1,0 +1,79 @@
+name: Aplikacja (GitHub Pages)
+
+# Pobiera dane (football-data.co.uk + ESPN), liczy model, symulacje i okazje, testuje stronę i publikuje ją.
+# Zwykły Python, bez AI. Dwa razy dziennie, po zmianach w kodzie na main i ręcznie.
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "mecze/**", "tests/**", ".github/workflows/pages.yml"]
+  schedule:
+    - cron: "15 5,13 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Pamięć podręczna danych (zakończone sezony i mecze zawodników)
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/raw
+            data/players
+          key: dane-${{ github.run_id }}
+          restore-keys: dane-
+      - name: Dane i obliczenia
+        run: |
+          mkdir -p _site
+          cp -r app/. _site/
+          sed -i "s/__V__/${GITHUB_SHA::8}/g" _site/index.html
+          python -m mecze.export --out _site/data
+      - name: Testy
+        run: python -m pytest -q
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Samotest strony przed publikacją
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node tests/smoke.cjs _site
+      - name: Zapis wirtualnego dziennika
+        run: |
+          if ! git diff --quiet -- state/ledger.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state/ledger.json
+            git commit -m "Dziennik okazji: aktualizacja"
+            git pull --rebase origin main && git push origin HEAD:main
+          fi
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+_site/
+node_modules/
+data/raw/
+data/players/
+.pytest_cache/
