@@ -419,6 +419,13 @@
         '<div class="tw"><table>' + SUMHEAD + m.edges.map(function (e) { return sumRow("1X2, przewaga modelu > " + pct(e.edge), e.x12) + sumRow("Over/Under 2.5, > " + pct(e.edge), e.ou); }).join("") + "</table></div>" +
         curveSvg([m.curve, m.curve_ou], ["#ef5d5d", "#f5a524"], ["value z modelu 1X2", "value z modelu O/U"]) +
         '<p>Dlatego apka nie każe grać pod model. Model służy do analizy: kto gra lepiej, niż mówi tabela, ile goli, rożnych i kartek się spodziewać. Pieniądze w historii dawało tylko szukanie kursów wyższych od uczciwej ceny (zakładka „Okazje”). Ten sam wniosek wyszedł w uczciwych projektach na GitHubie, które porównywałem.</p></div>' +
+        '<div class="card"><h3>Co mówią badania (i co sprawdziłem u nas)</h3>' +
+        '<ul style="margin:0;padding-left:18px">' +
+        '<li><b>Pi-ratings</b> (Constantinou i Fenton) z uczeniem maszynowym wygrały konkurs Soccer Prediction Challenge 2017. Na naszych meczach same pi-ratings wypadły gorzej od naszego modelu (log loss 0,992 vs 0,985), a mieszanka obu poprawia wynik minimalnie (0,984). Wciąż daleko do rynku (0,968).</li>' +
+        '<li><b>Strzały i xG zamiast samych goli</b>: gole są rzadkie i losowe, strzały lepiej mówią o formie. To już jest w modelu (połowa wagi na „xG ze strzałów”).</li>' +
+        '<li><b>Kursy są najtrudniejszym przeciwnikiem</b>: w przeglądzie badań z 2024 r. (arXiv 2403.07669) kursy bukmacherów wypadają lepiej niż większość modeli, a uczciwe projekty na GitHubie nie biją kursów zamknięcia. Zarabiać da się na różnicach między bukmacherami („Beating the bookies with their own numbers”, Kaunitz i in. 2017), nie na przewidywaniu piłki.</li>' +
+        '<li><b>Kombinacje</b>: w jednym meczu zdarzenia są powiązane (faworyt wygrywa częściej, gdy pada dużo goli), dlatego liczymy je z jednego rozkładu wyników, a nie mnożąc szanse.</li>' +
+        "</ul></div>" +
         '<div class="card tw"><h3>Kalibracja modelu</h3><p class="small muted" style="margin-top:0">Gdy model mówi 40%, czy to zdarza się w ~40% meczów?</p><table><tr><th class="l">Rynek</th><th>Model mówił</th><th>Faktycznie</th><th>Meczów</th></tr>' +
         bt.calibration.map(function (c) { return '<tr><td class="l">' + ({ "1": "Wygrana gospodarzy", X: "Remis", "o2.5": "Over 2.5" }[c.m]) + "</td><td>" + pct(c.pred) + "</td><td>" + pct(c.real) + "</td><td>" + c.n + "</td></tr>"; }).join("") + "</table></div>" +
         '<div class="card"><h3>Ważne</h3><p>To narzędzie do analizy, nie porada. Bukmacherzy ograniczają konta, które regularnie wygrywają. Graj tylko u legalnych bukmacherów, za kwoty, których stratę przyjmiesz spokojnie. Pomoc: <b>800 889 880</b> (Krajowe Biuro ds. Przeciwdziałania Narkomanii, uzależnienia od hazardu).</p>' +
