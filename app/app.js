@@ -79,15 +79,16 @@
         if (t.date !== lastDay) { html += '<div class="day">' + dayLabel(t.date) + "</div>"; lastDay = t.date; }
         var fair = f.odds && f.odds.fair, m = f.model;
         var p = fair || (m ? [m["1"], m.X, m["2"]] : null);
+        var safe = f.tiers && f.tiers[0] && f.tiers[0].picks[0];
         html += '<a class="card fx" href="#/mecz/' + encodeURIComponent(f.id) + '">' +
           '<div class="time">' + esc(t.time) + '<span class="lg">' + LFLAG[f.league] + "</span></div>" +
-          '<div class="teams"><div><b>' + esc(f.home) + "</b> " + form(f.form.home_seq) + "</div><div><b>" + esc(f.away) + "</b> " + form(f.form.away_seq) + "</div>" +
-          (p ? bar3(p[0], p[1], p[2]) : "") + "</div>" +
+          '<div class="teams"><div><b>' + esc(f.home) + "</b></div><div><b>" + esc(f.away) + "</b></div>" +
+          (p ? bar3(p[0], p[1], p[2]) : "") + (safe ? '<p class="small safe">' + esc(safe.name) + " <b>" + pct(safe.p) + "</b></p>" : "") + "</div>" +
           '<div class="probs">' + (p ? "<span>1 <b>" + pct(p[0]) + "</b></span><span>X <b>" + pct(p[1]) + "</b></span><span>2 <b>" + pct(p[2]) + "</b></span>" : "") +
           (f.typ ? '<span class="typ" title="Typ wg najlepszej strategii z zakładki Typer">' + f.typ[0] + ":" + f.typ[1] + "</span>" : "") +
-          (f.value && f.value.length ? '<span class="badge">okazja</span>' : "") + "</div></a>";
+          "</div></a>";
       });
-      html += '<p class="muted small pad">Procenty to szanse z kursów rynku po zdjęciu marży bukmachera (giełda Betfair). Kliknij mecz, żeby zobaczyć analizę i sprawdzić kurs ze swojego buka.</p>';
+      html += '<p class="muted small pad">Procenty to szanse na 1, X i 2 z kursów rynku bez marży bukmachera. Pod drużynami najpewniejszy typ meczu. Kliknij mecz, żeby zobaczyć typy na mały, średni i duży kurs.</p>';
       $view.innerHTML = html;
     });
   }
@@ -138,19 +139,39 @@
     var verdict = ev > 0.02 ? '<span class="badge">powyżej uczciwej ceny</span>' : ev > -0.02 ? '<span class="badge gray">mniej więcej uczciwy</span>' : '<span class="badge bad">poniżej</span>';
     out.innerHTML = '<span class="' + cls(ev) + '">' + sign(ev) + "</span> " + verdict + (isNaN(pm) ? "" : '<br><span class="small muted">wg modelu ' + sign(pm * o - 1) + "</span>");
   }
+  var TIER_NOTE = { maly: "zwykle wchodzi, mały zysk", sredni: "mniej więcej co drugi raz", duzy: "rzadziej, ale kurs wysoki" };
+  function tierCard(t, stat) {
+    var h = '<div class="card tier ' + t.id + '"><div class="tierhead"><h3>' + esc(t.label) + ' <span class="muted small">' + t.range[0].toFixed(2) + "–" + t.range[1].toFixed(2) + "</span></h3>" +
+      '<span class="muted small">' + TIER_NOTE[t.id] + "</span></div>";
+    if (!t.picks.length) h += '<p class="muted small">Brak typu w tym przedziale, z którym zgadzają się dane.</p>';
+    t.picks.forEach(function (x) {
+      h += '<div class="pick"><div class="pname">' + esc(x.name) + '</div><div class="pp"><b>' + pct(x.p) + '</b><span class="muted small">kurs ' + num(x.odds) + "</span></div>" +
+        (x.why && x.why.length ? '<ul class="why">' + x.why.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>" : "") + "</div>";
+    });
+    if (stat && stat.n) h += '<p class="small muted tierstat">Sprawdzone na ' + stat.n.toLocaleString("pl-PL") + " typach z sezonów 2021–2026: weszło " + pct(stat.hit) + ", przewidywaliśmy " + pct(stat.pred) + ".</p>";
+    return h + "</div>";
+  }
   function viewMatch(id) {
     setTab("mecze");
-    return load("fixtures").then(function (d) {
+    $view.classList.remove("explained");
+    return Promise.all([load("fixtures"), load("tiers").catch(function () { return null; })]).then(function (res) {
+      var d = res[0], ts = res[1], tstat = {};
+      if (ts) ts.tiers.forEach(function (x) { tstat[x.id] = x; });
       var f = d.fixtures.filter(function (x) { return x.id === id; })[0];
       if (!f) { $view.innerHTML = '<div class="empty">Tego meczu nie ma już na liście (pewnie się odbył). <a href="#/">Wróć do meczów</a></div>'; return; }
       return load("league-" + f.league).then(function (lg) {
         var th = lg.teams[f.home] || null, ta = lg.teams[f.away] || null;
         var t = plTime(f.date, f.time), m = f.model || {}, o = f.odds || {};
         var fair = o.fair;
+        var p3 = fair || (m["1"] != null ? [m["1"], m.X, m["2"]] : null);
         var h = '<div class="card head"><div class="muted small">' + LFLAG[f.league] + " " + LNAME[f.league] + " · " + dayLabel(t.date) + " " + esc(t.time) + "</div>" +
-          '<div class="vs"><a href="#/druzyna/' + f.league + "/" + esc(f.hslug) + '">' + esc(f.home) + '</a><span class="muted">–</span><a href="#/druzyna/' + f.league + "/" + esc(f.aslug) + '">' + esc(f.away) + "</a></div>" +
-          '<div class="small">' + form(f.form.home_seq) + ' <span class="muted">forma</span> ' + form(f.form.away_seq) + "</div>" +
-          (f.typ ? '<div style="margin-top:6px">Typ na wynik: <span class="typ">' + f.typ[0] + ":" + f.typ[1] + '</span> <a class="small muted" href="#/typer">dlaczego?</a></div>' : "") + "</div>";
+          '<div class="vs"><a href="#/druzyna/' + f.league + "/" + esc(f.hslug) + '">' + esc(f.home) + '</a><span class="muted">–</span><a href="#/druzyna/' + f.league + "/" + esc(f.aslug) + '">' + esc(f.away) + "</a></div>";
+        if (p3) h += '<div class="win3"><div><b>' + pct(p3[0]) + '</b><span class="muted small">wygra ' + esc(f.home) + '</span></div><div><b>' + pct(p3[1]) + '</b><span class="muted small">remis</span></div><div><b>' + pct(p3[2]) + '</b><span class="muted small">wygra ' + esc(f.away) + "</span></div></div>" + bar3(p3[0], p3[1], p3[2]);
+        if (f.typ) h += '<div class="small" style="margin-top:8px">Typ na dokładny wynik: <span class="typ">' + f.typ[0] + ":" + f.typ[1] + "</span></div>";
+        h += "</div>";
+        (f.tiers || []).forEach(function (x) { h += tierCard(x, tstat[x.id]); });
+        h += '<p class="small muted pad" style="padding-top:0">Szansa to prawdopodobieństwo, kurs to kurs uczciwy (bez marży). Jeśli Twój buk daje więcej, to dobry znak. Gole i kombinacje liczę z kursów rynku, rożne, kartki i strzelców z naszych statystyk. Typ trafia tu tylko wtedy, gdy nasz model nie daje mu wyraźnie mniej niż rynek.</p>';
+        h += '<button class="btn wide" id="explain" aria-expanded="false">Wytłumacz: pokaż wszystkie dane</button><div id="more" hidden>';
 
         // szanse
         h += '<div class="grid2"><div class="card"><h3>Szanse 1X2</h3>';
@@ -218,8 +239,16 @@
             return '<tr><td class="l muted">' + esc(x.date) + '</td><td class="l">' + esc(x.home) + "</td><td><b>" + x.hg + ":" + x.ag + '</b></td><td class="l">' + esc(x.away) + "</td></tr>";
           }).join("") + "</table></div>";
         }
+        h += "</div>";
         $view.innerHTML = h;
         $view.querySelectorAll("[data-calc]").forEach(function (i) { i.addEventListener("input", onCalc); });
+        var btn = document.getElementById("explain"), more = document.getElementById("more");
+        btn.addEventListener("click", function () {
+          more.hidden = !more.hidden;
+          $view.classList.toggle("explained", !more.hidden);
+          btn.setAttribute("aria-expanded", String(!more.hidden));
+          btn.textContent = more.hidden ? "Wytłumacz: pokaż wszystkie dane" : "Schowaj dane";
+        });
       });
     });
   }
@@ -453,9 +482,16 @@
   // ---------------------------------------------------------------- Jak to działa
   function viewHow() {
     setTab("jak");
-    return Promise.all([load("backtest"), load("meta")]).then(function (r) {
-      var bt = r[0], meta = r[1], m = bt.model;
-      var h = "<h1>Jak to działa i czy to zarabia</h1>" +
+    return Promise.all([load("backtest"), load("meta"), load("tiers").catch(function () { return null; })]).then(function (r) {
+      var bt = r[0], meta = r[1], m = bt.model, ti = r[2];
+      var tiersCard = "";
+      if (ti) {
+        tiersCard = '<div class="card"><h3>Typy na mały, średni i duży kurs</h3><p>Dla każdego meczu zbieram możliwe zakłady (zwycięzca, podwójna szansa, gole, BTTS, kombinacje, rożne, kartki, strzelcy) z szansą każdego. W każdym przedziale kursu wybieram dwa typy o najwyższej szansie, z którymi zgadza się nasz model. Gole i kombinacje biorą szansę z kursów rynku, rożne i kartki z naszych statystyk (forma drużyn ściągnięta do średniej ligi, bo sama forma przeszacowywała). Test w przód, mecz po meczu, tylko z danymi sprzed meczu. W tabeli: ile typów weszło / ile przewidywaliśmy.</p>' +
+          '<div class="tw"><table><tr><th class="l">Sezon</th>' + ti.tiers.map(function (t) { return "<th>" + esc(t.label.split(" ")[0]) + "</th>"; }).join("") + "</tr>" +
+          ti.seasons.map(function (x) { return '<tr><td class="l">' + x.season + "/" + String((x.season + 1) % 100).padStart(2, "0") + "</td>" + ti.tiers.map(function (t) { var v = x[t.id]; return "<td>" + Math.round(v.hit * 100) + " / " + Math.round(v.pred * 100) + "%</td>"; }).join("") + "</tr>"; }).join("") +
+          '</table></div><p class="small muted">Trafienie zgodne z przewidywaniem oznacza, że procenty w apce można brać dosłownie. Nie oznacza zysku: kurs uczciwy to kurs bez marży, a bukmacher płaci mniej. Strzelców nie dało się tu sprawdzić (brak historii składów sprzed meczu).</p></div>';
+      }
+      var h = "<h1>Jak to działa i czy to zarabia</h1>" + tiersCard +
         '<div class="card"><h3>Skąd dane</h3><p>Wyniki, strzały, strzały celne, rożne, faule, kartki i kursy kilkunastu bukmacherów z <b>football-data.co.uk</b>, 5 lig od sezonu 2005/06. Odświeżane codziennie. Zaawansowane statystyki (xG z Opty, podania w pole karne) zniknęły z darmowych źródeł w 2026, dlatego liczymy własne „xG ze strzałów”: ile goli zwykle daje strzał celny i niecelny w danej lidze.</p></div>' +
         '<div class="card"><h3>Model</h3><p>Każda drużyna ma siłę ataku i obrony liczoną z ostatnich dwóch lat (świeższe mecze ważą więcej, połowa wagi po ' + meta.params.half_life + ' dniach), w połowie z goli, w połowie z xG ze strzałów. Z tego wychodzą oczekiwane gole i rozkład wyników (Poisson z poprawką Dixona-Colesa), a z niego 1X2, over/under, BTTS i dokładne wyniki. Rożne i kartki to średnie drużyn i rywali.</p></div>' +
         '<div class="card"><h3>Uczciwy test modelu</h3><p>Sprawdziłem ' + bt.matches.toLocaleString("pl") + " meczów od " + esc(bt.from) + ": model w każdym tygodniu znał tylko wcześniejsze mecze. Trafność (log loss, mniej = lepiej): model <b>" + num(bt.logloss.model, 3) + "</b>, kursy rynku <b>" + num(bt.logloss.market, 3) + "</b>. <b>Rynek jest trafniejszy.</b> Obstawianie typów, w których model widział przewagę, kończyło się stratą:</p>" +
