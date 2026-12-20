@@ -17,6 +17,7 @@ from . import sources as S
 from . import sim as SIM
 from . import ledger as L
 from . import players as PL
+from . import typer as TY
 
 PARAMS = M.Params()  # wybrane w teście w przód (README: "Jak wybrano model")
 LEAGUE_INFO = {v[0]: {"id": v[0], "name": v[1], "country": v[2], "code": k} for k, v in S.LEAGUES.items()}
@@ -226,9 +227,10 @@ def build(raw: str, out: str, download: bool = True, backtest_from: int = 2014, 
         L.save(ledger_path, rows)
         write(os.path.join(out, "ledger.json"), {"summary": L.summary(rows), "rows": rows[::-1]})
 
-    bt = backtest_json(played, backtest_from) if backtest_from else None
-    if bt:
-        write(os.path.join(out, "backtest.json"), bt)
+    if backtest_from:
+        preds = B.predict_walk_forward(played, PARAMS, backtest_from)
+        write(os.path.join(out, "backtest.json"), backtest_json(played, backtest_from, preds))
+        write(os.path.join(out, "typer.json"), typer_json(preds, cur))
     meta = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "today": today.isoformat(), "season": cur,
             "leagues": [{k: v for k, v in LEAGUE_INFO[l].items()} | {"updated": league_files[l]["updated"], "played": league_files[l]["played"]}
@@ -293,6 +295,9 @@ def fixture_json(m: S.Match, rt, teams: dict, ms: list[S.Match], recent_lg, coef
         mm = fx.get("model") or {}
         model_c = {c[0]: c[1] for c in mm.get("combos", [])}
         fx["combos"] = [{"name": c[0], "p": c[1], "model": model_c.get(c[0])} for c in src["combos"]]
+    tp = TY.picks(m, fx.get("model"), PARAMS.rho)
+    if TY.CHOSEN in tp:
+        fx["typ"] = list(tp[TY.CHOSEN])
     squads = squads or {}
     if src:
         fx["scorers"] = {"home": PL.scorer_probs(squads.get(m.home, []), src["xh"]),
@@ -334,8 +339,8 @@ def _curve(bets):
     return out
 
 
-def backtest_json(played: list[S.Match], first: int) -> dict:
-    preds = B.predict_walk_forward(played, PARAMS, first)
+def backtest_json(played: list[S.Match], first: int, preds: list[dict] | None = None) -> dict:
+    preds = preds if preds is not None else B.predict_walk_forward(played, PARAMS, first)
     ev = B.evaluate(preds, edge=VALUE_EDGE)
     res = {"from": f"{first}/{(first + 1) % 100:02d}", "matches": ev["n"],
            "logloss": {"model": r(ev["ll_model"], 4), "market": r(ev["ll_market"], 4)}}
@@ -364,6 +369,28 @@ def backtest_json(played: list[S.Match], first: int) -> dict:
     res["calibration"] = [{"m": lab, "n": n, "pred": r(sp / n, 3), "real": r(h / n, 3)}
                           for (lab, _), (n, sp, h) in sorted(buckets.items()) if n >= 30]
     return res
+
+
+def typer_json(preds: list[dict], cur: int) -> dict:
+    sim = TY.simulate(preds, TY.SELECT_FROM)
+    last = cur - 1
+    out = {"chosen": TY.CHOSEN, "strategies": TY.STRATEGIES,
+           "select": {"from": f"{TY.SELECT_FROM}/{(TY.SELECT_FROM + 1) % 100:02d}", "to": f"{TY.SELECT_TO}/{(TY.SELECT_TO + 1) % 100:02d}",
+                      "ranking": TY.ranking(sim["table"], range(TY.SELECT_FROM, TY.SELECT_TO + 1))},
+           "test": {"season": f"{last}/{(last + 1) % 100:02d}", "ranking": TY.ranking(sim["table"], range(last, last + 1))},
+           "current": {"season": f"{cur}/{(cur + 1) % 100:02d}", "ranking": TY.ranking(sim["table"], range(cur, cur + 1))},
+           "leagues": {}}
+    for lid, seasons in sim["table"].items():
+        one = {lid: seasons}
+        out["leagues"][lid] = {
+            "test": TY.ranking(one, range(last, last + 1)),
+            "current": TY.ranking(one, range(cur, cur + 1)),
+            "seasons": [{"season": f"{s}/{(s + 1) % 100:02d}", **{k: v[0] for k, v in st.items()}, "n": st.get(TY.CHOSEN, [0, 0])[1]}
+                        for s, st in sorted(seasons.items())],
+            "rows_test": sim["rows"].get(lid, {}).get(last, []),
+            "rows_current": sim["rows"].get(lid, {}).get(cur, []),
+        }
+    return out
 
 
 def write(path: str, data) -> None:

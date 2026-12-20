@@ -84,6 +84,7 @@
           '<div class="teams"><div><b>' + esc(f.home) + "</b> " + form(f.form.home_seq) + "</div><div><b>" + esc(f.away) + "</b> " + form(f.form.away_seq) + "</div>" +
           (p ? bar3(p[0], p[1], p[2]) : "") + "</div>" +
           '<div class="probs">' + (p ? "<span>1 <b>" + pct(p[0]) + "</b></span><span>X <b>" + pct(p[1]) + "</b></span><span>2 <b>" + pct(p[2]) + "</b></span>" : "") +
+          (f.typ ? '<span class="typ" title="Typ wg najlepszej strategii z zakładki Typer">' + f.typ[0] + ":" + f.typ[1] + "</span>" : "") +
           (f.value && f.value.length ? '<span class="badge">okazja</span>' : "") + "</div></a>";
       });
       html += '<p class="muted small pad">Procenty to szanse z kursów rynku po zdjęciu marży bukmachera (giełda Betfair). Kliknij mecz, żeby zobaczyć analizę i sprawdzić kurs ze swojego buka.</p>';
@@ -148,7 +149,8 @@
         var fair = o.fair;
         var h = '<div class="card head"><div class="muted small">' + LFLAG[f.league] + " " + LNAME[f.league] + " · " + dayLabel(t.date) + " " + esc(t.time) + "</div>" +
           '<div class="vs"><a href="#/druzyna/' + f.league + "/" + esc(f.hslug) + '">' + esc(f.home) + '</a><span class="muted">–</span><a href="#/druzyna/' + f.league + "/" + esc(f.aslug) + '">' + esc(f.away) + "</a></div>" +
-          '<div class="small">' + form(f.form.home_seq) + ' <span class="muted">forma</span> ' + form(f.form.away_seq) + "</div></div>";
+          '<div class="small">' + form(f.form.home_seq) + ' <span class="muted">forma</span> ' + form(f.form.away_seq) + "</div>" +
+          (f.typ ? '<div style="margin-top:6px">Typ na wynik: <span class="typ">' + f.typ[0] + ":" + f.typ[1] + '</span> <a class="small muted" href="#/typer">dlaczego?</a></div>' : "") + "</div>";
 
         // szanse
         h += '<div class="grid2"><div class="card"><h3>Szanse 1X2</h3>';
@@ -407,6 +409,47 @@
     });
   }
 
+  // ---------------------------------------------------------------- Typer
+  function rankTable(rows, names, chosen) {
+    return '<div class="tw"><table><tr><th class="l">Strategia</th><th>Punkty</th><th>Na mecz</th><th>Dokładne (3 pkt)</th><th>Trafiony zwycięzca/remis</th></tr>' +
+      rows.map(function (r, i) {
+        var nm = (names[r.id] || r.id).split(":")[0];
+        return "<tr" + (r.id === chosen ? ' style="background:rgba(76,195,138,.08)"' : "") + '><td class="l">' + (i + 1) + ". " + esc(nm) + (r.id === chosen ? ' <span class="badge">wybrana</span>' : "") + "</td><td><b>" + r.pts + "</b></td><td>" + num(r.ppm, 2) + "</td><td>" + r.exact + ' <span class="muted small">' + pct(r.exact / r.n) + "</span></td><td>" + r.hits + ' <span class="muted small">' + pct(r.hits / r.n) + "</span></td></tr>";
+      }).join("") + "</table></div>";
+  }
+  function viewTyper(lid) {
+    setTab("typer");
+    lid = LEAGUES.indexOf(lid) >= 0 ? lid : "laliga";
+    return load("typer").then(function (t) {
+      var L = t.leagues[lid], names = t.strategies, ch = t.chosen;
+      if (!L) { $view.innerHTML = '<div class="empty">Brak danych dla tej ligi.</div>'; return; }
+      var mine = L.test.filter(function (r) { return r.id === ch; })[0] || {};
+      var h = "<h1>Typer: 3 pkt za wynik, 1 pkt za zwycięzcę</h1>" + leagueChips(lid, false).replace(/data-league/g, "data-typer") +
+        '<div class="note ok"><b>Wybrana strategia:</b> ' + esc(names[ch]) + ". Wybrałem ją na sezonach " + esc(t.select.from) + "–" + esc(t.select.to) + " (wszystkie ligi) i dopiero potem sprawdziłem na sezonie " + esc(t.test.season) + ", którego wybór nie widział. Każdy typ powstał tylko z danych sprzed meczu.</div>" +
+        '<div class="grid3">' + tile(LNAME[lid] + " " + esc(t.test.season), (mine.pts || 0) + " pkt", (mine.n || 0) + " meczów · " + num(mine.ppm, 2) + " na mecz") +
+        tile("Dokładne wyniki", String(mine.exact || 0), pct((mine.exact || 0) / (mine.n || 1)) + " meczów") +
+        tile("Trafiony zwycięzca / remis", String(mine.hits || 0), pct((mine.hits || 0) / (mine.n || 1)) + " meczów") + "</div>" +
+        "<h2>" + LNAME[lid] + " " + esc(t.test.season) + ": wszystkie strategie</h2><div class=\"card\">" + rankTable(L.test, names, ch) +
+        '<p class="small muted">W jednym sezonie jednej ligi kolejność potrafi się zmienić przez przypadek (różnica 10–20 punktów to zwykle szczęście). Dlatego strategię wybieram na wielu sezonach naraz.</p></div>' +
+        "<h2>Wszystkie ligi</h2><div class=\"card\"><h3>Wybór: " + esc(t.select.from) + "–" + esc(t.select.to) + "</h3>" + rankTable(t.select.ranking, names, ch) +
+        "<h3>Sprawdzenie: " + esc(t.test.season) + "</h3>" + rankTable(t.test.ranking, names, ch) +
+        "<h3>Ten sezon (" + esc(t.current.season) + ") do dziś</h3>" + rankTable(t.current.ranking, names, ch) + "</div>";
+      h += '<div class="card tw"><h3>' + LNAME[lid] + ": punkty w kolejnych sezonach</h3><table><tr><th class=\"l\">Sezon</th><th>Mecze</th>" +
+        Object.keys(names).map(function (k) { return "<th>" + esc(names[k].split(":")[0].replace(", najwięcej punktów", " max").replace(", najczęstszy wynik", " najczęstszy")) + "</th>"; }).join("") + "</tr>" +
+        L.seasons.map(function (s) { return '<tr><td class="l">' + esc(s.season) + "</td><td>" + s.n + "</td>" + Object.keys(names).map(function (k) { return "<td" + (k === ch ? ' style="font-weight:700"' : "") + ">" + (s[k] == null ? "–" : s[k]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>";
+      function rowsTable(title, rows) {
+        if (!rows.length) return "";
+        var sum = rows.reduce(function (a, r) { return a + r[7]; }, 0);
+        return '<div class="card tw"><h3>' + title + " · " + sum + " pkt z " + rows.length + ' meczów</h3><table><tr><th class="l">Data</th><th class="l">Mecz</th><th>Typ</th><th>Wynik</th><th>Pkt</th></tr>' +
+          rows.slice().reverse().map(function (r) {
+            return '<tr><td class="l muted">' + esc(r[0].slice(5).split("-").reverse().join(".")) + '</td><td class="l">' + esc(r[1]) + " – " + esc(r[2]) + '</td><td><span class="typ">' + r[5] + ":" + r[6] + "</span></td><td><b>" + r[3] + ":" + r[4] + '</b></td><td><span class="typ p' + r[7] + '">' + r[7] + "</span></td></tr>";
+          }).join("") + "</table></div>";
+      }
+      h += rowsTable("Ten sezon " + esc(t.current.season) + ", mecz po meczu", L.rows_current) + rowsTable("Sezon " + esc(t.test.season) + ", mecz po meczu", L.rows_test);
+      $view.innerHTML = h;
+    });
+  }
+
   // ---------------------------------------------------------------- Jak to działa
   function viewHow() {
     setTab("jak");
@@ -444,6 +487,7 @@
     else if (parts[0] === "liga") p = viewLeague(parts[1], parts[2]);
     else if (parts[0] === "druzyna") p = viewTeam(parts[1], parts[2]);
     else if (parts[0] === "okazje") p = viewValue();
+    else if (parts[0] === "typer") p = viewTyper(parts[1]);
     else if (parts[0] === "jak") p = viewHow();
     else p = viewFixtures();
     Promise.resolve(p).catch(fail);
@@ -455,6 +499,8 @@
       if (location.hash.indexOf("#/liga") === 0 || location.hash.indexOf("#/ligi") === 0) { location.hash = "#/liga/" + l; return; }
       state.league = l; localStorage.setItem("mecze.league", l); route(); return;
     }
+    var ty = e.target.closest("[data-typer]");
+    if (ty) { location.hash = "#/typer/" + ty.dataset.typer; return; }
     var s = e.target.closest("[data-stat]");
     if (s) { state.stat = s.dataset.stat; route(); }
   });
