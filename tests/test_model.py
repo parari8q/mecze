@@ -85,3 +85,13 @@ def test_simulation_probabilities_are_valid():
     assert abs(sum(x["title"] for x in out) - 1) < 1e-6
     for x in out:
         assert abs(sum(x["dist"]) - 1) < 1e-6
+
+
+def test_typer_points_and_best_pick():
+    from mecze import typer as TY
+    assert TY.points((2, 1), 2, 1) == 3
+    assert TY.points((2, 1), 3, 0) == 1
+    assert TY.points((1, 1), 0, 0) == 1
+    assert TY.points((1, 0), 0, 1) == 0
+    pick = TY.best_ev(M.score_matrix(2.2, 0.7))
+    assert pick[0] > pick[1]

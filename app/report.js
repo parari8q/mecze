@@ -18,7 +18,7 @@
   window.appErrors = function () { return errs.slice(); };
 
   function where() {
-    var names = { "": "Mecze", "mecz": "Mecz", "ligi": "Ligi", "liga": "Liga", "druzyna": "Drużyna", "okazje": "Okazje", "jak": "Jak to działa" };
+    var names = { "": "Mecze", "mecz": "Mecz", "ligi": "Ligi", "liga": "Liga", "druzyna": "Drużyna", "okazje": "Okazje", "typer": "Typer", "jak": "Jak to działa" };
     var parts = location.hash.replace(/^#\/?/, "").split("/");
     var t = names[parts[0]] || parts[0] || "Mecze";
     if (parts[1]) t += " · " + decodeURIComponent(parts[1]);

@@ -39,6 +39,7 @@ function serve() {
     [`#/liga/${lg}/statystyki`, "table"],
     [`#/druzyna/${lg}/${team.slug}`, "svg, .card"],
     ["#/okazje", "svg"],
+    ["#/typer/laliga", ".typ"],
     ["#/jak", "table"],
   ];
   if (fixtures.length) routes.splice(1, 0, [`#/mecz/${encodeURIComponent(fixtures.find((f) => f.scorers) ? fixtures.find((f) => f.scorers).id : fixtures[0].id)}`, ".calc"]);
