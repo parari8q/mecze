@@ -95,3 +95,22 @@ def test_typer_points_and_best_pick():
     assert TY.points((1, 0), 0, 1) == 0
     pick = TY.best_ev(M.score_matrix(2.2, 0.7))
     assert pick[0] > pick[1]
+
+
+def test_tiers_pick_and_settle():
+    from mecze import model as M, tiers as T
+    mk = M.markets(1.8, 0.9, -0.08)
+    fx = {"home": "A", "away": "B", "market": mk, "model": mk,
+          "corners": {"total": 10.0, "o9.5": 0.55, "o10.5": 0.42}, "cards": {"total": 4.0, "o3.5": 0.57, "o4.5": 0.37}}
+    tiers = T.pick_tiers(T.candidates(fx))
+    assert [t["id"] for t in tiers] == ["maly", "sredni", "duzy"]
+    for t in tiers:
+        lo, hi = t["range"]
+        assert t["picks"], t["id"]
+        for x in t["picks"]:
+            assert lo <= x["odds"] < hi and 0 < x["p"] < 1
+    assert T.hit("1", 2, 0, {}) and not T.hit("X2", 2, 0, {})
+    assert T.hit("o2.5", 2, 1, {}) and T.hit("u3.5", 2, 1, {})
+    assert T.hit("c:1 i over 2.5", 3, 1, {}) and not T.hit("c:1 i over 2.5", 1, 0, {})
+    assert T.hit("co9.5", 0, 0, {"hc": 6, "ac": 4}) and T.hit("yu3.5", 0, 0, {"hy": 1, "ay": 2})
+    assert T.hit("s:Kowalski", 1, 0, {}) is None

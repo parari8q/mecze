@@ -18,6 +18,7 @@ from . import sim as SIM
 from . import ledger as L
 from . import players as PL
 from . import typer as TY
+from . import tiers as TI
 
 PARAMS = M.Params()  # wybrane w teście w przód (README: "Jak wybrano model")
 LEAGUE_INFO = {v[0]: {"id": v[0], "name": v[1], "country": v[2], "code": k} for k, v in S.LEAGUES.items()}
@@ -124,13 +125,28 @@ def expected_counts(rows_h: list[dict], rows_a: list[dict], lg_rows: list[S.Matc
         return (sum(v) / len(v)) / base if v and base else 1.0
     eh = lh * ratio(rows_h, short) * ratio(rows_a, short + "_a")
     ea = la * ratio(rows_a, short) * ratio(rows_h, short + "_a")
+    # forma drużyn tłumaczy tylko część różnic: ściągamy szacunek w stronę średniej ligi
+    # (współczynnik dopasowany na sezonach 2014–2020, sprawdzony na 2021+)
+    s = COUNT_SHRINK[short]
+    eh, ea = lh + s * (eh - lh), la + s * (ea - la)
     return {"h": r(eh, 2), "a": r(ea, 2), "total": r(eh + ea, 2)}
 
 
-def poisson_over(lam: float, line: float) -> float:
+def poisson_over(lam: float, line: float, phi: float = 1.0) -> float:
+    """P(liczba > line). phi > 1: rozkład ujemny dwumianowy (wariancja = phi × średnia)."""
     k = int(math.floor(line))
-    cdf = sum(math.exp(-lam) * lam ** i / math.factorial(i) for i in range(k + 1))
+    if phi <= 1.0001:
+        cdf = sum(math.exp(-lam) * lam ** i / math.factorial(i) for i in range(k + 1))
+    else:
+        rr, q = lam / (phi - 1), 1 / phi
+        cdf = sum(math.exp(math.lgamma(i + rr) - math.lgamma(rr) - math.lgamma(i + 1) + rr * math.log(q) + i * math.log(1 - q))
+                  for i in range(k + 1))
     return 1 - cdf
+
+
+# rożne i kartki: ściąganie do średniej ligi i rozrzut, dopasowane na 2014–2020 (test 2021+ w tiers.backtest)
+COUNT_SHRINK = {"c": 0.32, "y": 0.35}
+COUNT_PHI = {"c": 1.15, "y": 1.0}
 
 
 # ------------------------------------------------------------------ eksport
@@ -231,6 +247,7 @@ def build(raw: str, out: str, download: bool = True, backtest_from: int = 2014, 
         preds = B.predict_walk_forward(played, PARAMS, backtest_from)
         write(os.path.join(out, "backtest.json"), backtest_json(played, backtest_from, preds))
         write(os.path.join(out, "typer.json"), typer_json(preds, cur))
+        write(os.path.join(out, "tiers.json"), TI.backtest(preds, TI.TEST_FROM, PARAMS.rho))
     meta = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "today": today.isoformat(), "season": cur,
             "leagues": [{k: v for k, v in LEAGUE_INFO[l].items()} | {"updated": league_files[l]["updated"], "played": league_files[l]["played"]}
@@ -309,12 +326,13 @@ def fixture_json(m: S.Match, rt, teams: dict, ms: list[S.Match], recent_lg, coef
     cor = expected_counts(rows_h, rows_a, recent_lg, "hc", "ac")
     crd = expected_counts(rows_h, rows_a, recent_lg, "hy", "ay")
     if cor:
-        cor["o9.5"] = r(poisson_over(cor["total"], 9.5), 3)
-        cor["o10.5"] = r(poisson_over(cor["total"], 10.5), 3)
+        cor["o9.5"] = r(poisson_over(cor["total"], 9.5, COUNT_PHI["c"]), 3)
+        cor["o10.5"] = r(poisson_over(cor["total"], 10.5, COUNT_PHI["c"]), 3)
     if crd:
-        crd["o3.5"] = r(poisson_over(crd["total"], 3.5), 3)
-        crd["o4.5"] = r(poisson_over(crd["total"], 4.5), 3)
+        crd["o3.5"] = r(poisson_over(crd["total"], 3.5, COUNT_PHI["y"]), 3)
+        crd["o4.5"] = r(poisson_over(crd["total"], 4.5, COUNT_PHI["y"]), 3)
     fx["corners"], fx["cards"] = cor, crd
+    fx["tiers"] = TI.build(fx, th, ta)
     fx["h2h"] = h2h(ms, m.home, m.away)
     fx["form"] = {"home": th["last5"] if th else None, "away": ta["last5"] if ta else None,
                   "home_seq": "".join(x["res"] for x in rows_h[-5:]), "away_seq": "".join(x["res"] for x in rows_a[-5:])}

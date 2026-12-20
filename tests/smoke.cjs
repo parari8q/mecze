@@ -42,7 +42,7 @@ function serve() {
     ["#/typer/laliga", ".typ"],
     ["#/jak", "table"],
   ];
-  if (fixtures.length) routes.splice(1, 0, [`#/mecz/${encodeURIComponent(fixtures.find((f) => f.scorers) ? fixtures.find((f) => f.scorers).id : fixtures[0].id)}`, ".calc"]);
+  if (fixtures.length) routes.splice(1, 0, [`#/mecz/${encodeURIComponent(fixtures.find((f) => f.scorers) ? fixtures.find((f) => f.scorers).id : fixtures[0].id)}`, ".tier .pick"]);
 
   const browser = await chromium.launch();
   let failed = 0;
@@ -69,7 +69,12 @@ function serve() {
     // kalkulator kursu
     if (fixtures.length) {
       await page.goto(base + routes[1][0]);
-      await page.waitForSelector("[data-calc]");
+      await page.waitForSelector(".tier .pick");
+      await page.click("#explain");
+      await page.waitForSelector("[data-calc]", { state: "visible" });
+      if (!(await page.locator(".pick .why").first().isVisible())) { failed++; console.log(`BŁĄD ${label} Wytłumacz nie pokazuje uzasadnień`); }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (overflow > 2) { failed++; console.log(`BŁĄD ${label} po „Wytłumacz” strona szersza o ${overflow}px`); }
       await page.fill('[data-calc="0"]', "9,5");
       const out = await page.locator("#calc0").innerText();
       if (!/%/.test(out)) { failed++; console.log(`BŁĄD ${label} kalkulator: "${out}"`); } else console.log(`ok  ${label} kalkulator: ${out.replace(/\s+/g, " ")}`);
